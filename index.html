@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>입체도형의 겉넓이와 부피</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f7f8fb;--card:#fff;--tx:#1d2433;--sub:#5b6478;--ac:#3b82f6;--bd:#dde2ec;--b:#ef6f6c;--l:#4aa3df;--s:#6bbf7a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--card:#1b2030;--tx:#eef1f8;--sub:#a3adc2;--ac:#6aa2ff;--bd:#2d3550;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12151c;--card:#1b2030;--tx:#eef1f8;--sub:#a3adc2;--ac:#6aa2ff;--bd:#2d3550;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;line-height:1.55}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:4px 0 12px}
+.tabs,.shapes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+button.t{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 16px;border-radius:999px;font-size:.95rem;cursor:pointer}
+button.t.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
+canvas{width:100%;height:340px;display:block;touch-action:none;cursor:grab}
+.legend{display:flex;gap:12px;font-size:.85rem;color:var(--sub);flex-wrap:wrap;margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.ctl{display:flex;align-items:center;gap:10px;margin:8px 0}
+.ctl label{min-width:110px;font-size:.95rem}
+.ctl input[type=range]{flex:1}
+.ctl b{min-width:48px;text-align:right}
+.f{background:var(--bg);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.95rem}
+.f .n{color:var(--sub);font-size:.85rem}
+.f .r{font-size:1.1rem;font-weight:700;color:var(--ac)}
+.bar{display:flex;height:26px;border-radius:8px;overflow:hidden;border:1px solid var(--bd);margin:4px 0 2px}
+.bar div{display:flex;align-items:center;justify-content:center;font-size:.78rem;color:#fff;white-space:nowrap;overflow:hidden}
+.tip{font-size:.9rem;color:var(--sub);margin:6px 0 0}
+label.chk{font-size:.9rem;display:flex;gap:6px;align-items:center;margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>📐 입체도형의 겉넓이와 부피</h1>
+<div class="tabs" id="tabs"></div>
+<div class="grid">
+  <div class="card">
+    <div class="tabs" id="vtabs"></div><canvas id="cv"></canvas><div class="tip" id="netcap" style="display:none"></div>
+    <div class="legend" id="lg"></div>
+    <div class="tip" id="dragtip">마우스(손가락)로 끌어서 돌려 보세요.</div>
+    <label class="chk" id="ghostW"><input type="checkbox" id="ghost"><span id="ghostL"></span></label>
+    <div id="splitW" style="display:none"><label class="chk"><input type="checkbox" id="split">기둥을 삼각기둥으로 나누기</label><div class="ctl"><label>떼어 놓기</label><input type="range" id="ex" min="0" max="1" step="0.05" value="0.6"></div></div>
+  </div>
+  <div class="card">
+    <div class="shapes" id="shapes"></div>
+    <div class="ctl"><label id="aL"></label><input type="range" id="a" min="1" max="8" step="0.5" value="3"><b id="aV"></b></div>
+    <div class="ctl" id="hW"><label>높이 h</label><input type="range" id="h" min="1" max="12" step="0.5" value="5"><b id="hV"></b></div>
+    <div id="out"></div>
+    <div id="bars"></div>
+    <p class="tip" id="idea"></p>
+  </div>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const st={mode:'prism',n:4,a:3,h:5,ax:-0.5,ay:0.6,auto:true,ghost:false,drag:false,view:'3d',split:false,ex:0.6};
+const MODES={prism:'기둥',pyr:'뿔',sph:'구'};
+const SH=[[3,'삼각'],[4,'사각'],[5,'오각'],[6,'육각'],[0,'원']];
+const COL={b:[239,111,108],l:[74,163,223],s:[107,191,122],p0:[239,159,67],p1:[74,163,223],p2:[107,191,122],p3:[170,110,220]};
+const f=x=>String(+x.toFixed(2));
+function mk(){
+  $('#tabs').innerHTML=Object.entries(MODES).map(([k,v])=>`<button class="t ${st.mode===k?'on':''}" data-m="${k}">${v}</button>`).join('');
+  $('#shapes').innerHTML=st.mode==='sph'?'':SH.map(([n,v])=>`<button class="t ${st.n===n?'on':''}" data-n="${n}">${v}${st.mode==='prism'?(n?'기둥':'기둥(원기둥)'):(n?'뿔':'뿔(원뿔)')}</button>`).join('').replace('원기둥)','').replace('(원','(원');
+  const circ=st.n===0||st.mode==='sph';
+  $('#aL').textContent=circ?'반지름 r':'한 변의 길이 a';
+  $('#hW').style.display=st.mode==='sph'?'none':'flex';
+  $('#ghostW').style.display=(st.mode==='prism'||st.view==='net')?'none':'flex';
+  $('#vtabs').innerHTML=[['3d','3D 입체'],['net','전개도']].map(([k,v])=>`<button class="t ${st.view===k?'on':''}" data-v="${k}">${v}</button>`).join('');
+  $('#ghostL').textContent=st.mode==='sph'?'같은 반지름의 원기둥(높이 2r)과 비교':(st.n?'같은 밑면·높이의 각기둥과 비교':'같은 밑면·높이의 원기둥과 비교');
+  $('#lg').innerHTML=st.mode==='sph'?'<span><i style="background:var(--s)"></i>구의 겉면</span>':
+   '<span><i style="background:var(--b)"></i>밑면</span><span><i style="background:var(--l)"></i>옆면</span>';
+  $('#idea').textContent={prism:'기둥: 겉넓이 = 밑넓이×2 + 옆넓이(펼치면 직사각형: 밑면 둘레×높이), 부피 = 밑넓이×높이',
+   pyr:'뿔: 옆면은 삼각형(원뿔은 부채꼴) 모양. 옆넓이 = ½×밑면 둘레×옆면의 높이, 부피는 같은 밑면·높이인 기둥의 ⅓',
+   sph:'구: 겉넓이 = 4πr² (반지름이 r인 원의 넓이의 4배), 부피 = 원기둥(반지름 r, 높이 2r)의 ⅔'}[st.mode];
+  calc();
+}
+function calc(){
+  const circ=st.n===0,a=st.a,h=st.h,N=st.n,PI=Math.PI,p=circ?'π':'';
+  $('#aV').textContent=f(a)+'cm';$('#hV').textContent=f(h)+'cm';
+  let o='',bars='';
+  if(st.mode==='sph'){
+    const S=4*a*a,V=4/3*a**3;
+    o=`<div class="f"><div class="n">겉넓이 S = 4πr²</div>= 4 × π × ${f(a)}² = <span class="r">${f(S)}π cm²</span> <span class="n">(≈ ${f(S*PI)})</span></div>
+    <div class="f"><div class="n">부피 V = (4/3)πr³</div>= (4/3) × π × ${f(a)}³ = <span class="r">${f(V)}π cm³</span> <span class="n">(≈ ${f(V*PI)})</span></div>`;
+    const cyl=2*a**3;
+    bars=`<div class="n tip">원기둥(반지름 r, 높이 2r) 부피 = 2r³π = ${f(cyl)}π</div><div class="bar"><div style="width:66.7%;background:var(--s)">구 ⅔</div><div style="width:33.3%;background:var(--sub)">나머지 ⅓</div></div>`;
+  }else{
+    const R=circ?a:a/(2*Math.sin(PI/N));
+    const B=circ?R*R:N*a*a/(4*Math.tan(PI/N));
+    const P=circ?2*R:N*a;
+    const ap=circ?R:a/(2*Math.tan(PI/N));
+    const bl=circ?'πr²':'(밑넓이)',pl=circ?'2πr':'(둘레)';
+    if(st.mode==='prism'){
+      const L=P*h,S=2*B+L,V=B*h;
+      o=`<div class="f"><div class="n">밑넓이 B = ${circ?'πr²':'정'+N+'각형의 넓이'}</div>B = <b>${f(B)}${p}</b> cm² <span class="n">${circ?'':'(밑면 둘레 P = '+f(P)+')'}</span></div>
+      ${circ?`<div class="f"><div class="n">밑면 둘레 P = 2πr</div>P = <b>${f(P)}${p}</b> cm</div>`:''}
+      <div class="f"><div class="n">옆넓이 = 둘레 × 높이</div>${f(P)}${p} × ${f(h)} = <b>${f(L)}${p}</b> cm²</div>
+      <div class="f"><div class="n">겉넓이 S = 밑넓이×2 + 옆넓이</div>= 2×${f(B)}${p} + ${f(L)}${p} = <span class="r">${f(S)}${p} cm²</span>${circ?` <span class="n">(≈ ${f(S*PI)})</span>`:''}</div>
+      <div class="f"><div class="n">부피 V = 밑넓이 × 높이</div>= ${f(B)}${p} × ${f(h)} = <span class="r">${f(V)}${p} cm³</span>${circ?` <span class="n">(≈ ${f(V*PI)})</span>`:''}</div>`;
+      bars=`<div class="n tip">겉넓이 구성</div><div class="bar"><div style="width:${2*B/S*100}%;background:var(--b)">밑면 2개</div><div style="width:${L/S*100}%;background:var(--l)">옆면</div></div>`;
+    }else{
+      const l=Math.sqrt(h*h+ap*ap),L=P*l/2,S=B+L,V=B*h/3;
+      o=`<div class="f"><div class="n">밑넓이 B / 밑면 둘레 P</div>B = <b>${f(B)}${p}</b>, P = <b>${f(P)}${p}</b></div>
+      <div class="f"><div class="n">옆면의 높이 l ${circ?'(모선의 길이)':''} = √(h² + ${circ?'r²':'(변까지 거리)²'})</div>l = √(${f(h)}² + ${f(ap)}²) = <b>${f(l)}</b> cm</div>
+      <div class="f"><div class="n">옆넓이 = ½ × 둘레 × l</div>½ × ${f(P)}${p} × ${f(l)} = <b>${f(L)}${p}</b> cm²</div>
+      <div class="f"><div class="n">겉넓이 S = 밑넓이 + 옆넓이</div>= ${f(B)}${p} + ${f(L)}${p} = <span class="r">${f(S)}${p} cm²</span>${circ?` <span class="n">(≈ ${f(S*PI)})</span>`:''}</div>
+      <div class="f"><div class="n">부피 V = ⅓ × 밑넓이 × 높이</div>= ⅓ × ${f(B)}${p} × ${f(h)} = <span class="r">${f(V)}${p} cm³</span>${circ?` <span class="n">(≈ ${f(V*PI)})</span>`:''}</div>`;
+      bars=`<div class="n tip">겉넓이 구성</div><div class="bar"><div style="width:${B/S*100}%;background:var(--b)">밑면</div><div style="width:${L/S*100}%;background:var(--l)">옆면</div></div>
+      <div class="n tip">같은 밑면·높이의 기둥 부피 = ${f(B*h)}${p}</div><div class="bar"><div style="width:33.3%;background:var(--ac)">뿔 ⅓</div><div style="width:66.7%;background:var(--sub)">⅔</div></div>`;
+    }
+  }
+  $('#out').innerHTML=o;$('#bars').innerHTML=bars;capUpdate();
+}
+function build(){
+  const circ=st.n===0,N=circ?48:st.n,a=st.a,h=st.h,F=[],G=[];
+  if(st.mode==='sph'){
+    const R=a,S=14,M=28,pt=(i,j)=>{const ph=-Math.PI/2+Math.PI*i/S,t=2*Math.PI*j/M;return[R*Math.cos(ph)*Math.cos(t),R*Math.sin(ph),R*Math.cos(ph)*Math.sin(t)]};
+    for(let i=0;i<S;i++)for(let j=0;j<M;j++)F.push({p:[pt(i,j),pt(i,j+1),pt(i+1,j+1),pt(i+1,j)],c:'s',sp:1});
+    if(st.ghost){const ring=y=>Array.from({length:48},(_,k)=>[R*Math.cos(k*Math.PI/24),y,R*Math.sin(k*Math.PI/24)]);G.push(ring(-R),ring(R));[0,12,24,36].forEach(k=>G.push([[R*Math.cos(k*Math.PI/24),-R,R*Math.sin(k*Math.PI/24)],[R*Math.cos(k*Math.PI/24),R,R*Math.sin(k*Math.PI/24)]]))}
+    return{F,G,ext:2*R};
+  }
+  const R=circ?a:a/(2*Math.sin(Math.PI/N)),y0=-h/2;
+  const ring=y=>Array.from({length:N},(_,k)=>{const t=2*Math.PI*k/N-Math.PI/2;return[R*Math.cos(t),y,R*Math.sin(t)]});
+  const bot=ring(y0),top=ring(y0+h);
+  F.push({p:bot,c:'b'});
+  if(st.mode==='prism'&&isSplit()){F.length=0;const hc=y0+h;for(let i=0;i<N-2;i++){const idx=[0,i+1,i+2],mx=(bot[0][0]+bot[i+1][0]+bot[i+2][0])/3,mz=(bot[0][2]+bot[i+1][2]+bot[i+2][2])/3,d=Math.hypot(mx,mz)||1,ox=mx/d*st.ex*R*0.6,oz=mz/d*st.ex*R*0.6,mv=(v,y)=>[v[0]+ox,y,v[2]+oz],b=idx.map(k=>mv(bot[k],y0)),t=idx.map(k=>mv(bot[k],hc)),c='p'+i;F.push({p:b,c},{p:t,c});for(let j=0;j<3;j++)F.push({p:[b[j],b[(j+1)%3],t[(j+1)%3],t[j]],c})}return{F,G,ext:Math.max(2*R,h)+st.ex*R}}
+  if(st.mode==='prism'){F.push({p:top,c:'b'});for(let k=0;k<N;k++)F.push({p:[bot[k],bot[(k+1)%N],top[(k+1)%N],top[k]],c:'l'})}
+  else{const ap=[0,y0+h,0];for(let k=0;k<N;k++)F.push({p:[bot[k],bot[(k+1)%N],ap],c:'l'});
+    if(st.ghost){G.push(top);const st2=circ?[0,12,24,36]:[...Array(N).keys()];st2.forEach(k=>G.push([bot[k],top[k]]))}}
+  return{F,G,ext:Math.max(2*R,h)};
+}
+const cv=$('#cv'),cx=cv.getContext('2d');
+function rot(p){let[x,y,z]=p,c=Math.cos(st.ay),s=Math.sin(st.ay);let X=x*c+z*s,Z=-x*s+z*c;c=Math.cos(st.ax);s=Math.sin(st.ax);return[X,y*c-Z*s,y*s+Z*c]}
+function draw(){
+  const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(cv.width!==W*d){cv.width=W*d;cv.height=H*d}
+  cx.setTransform(d,0,0,d,0,0);cx.clearRect(0,0,W,H);
+  if(st.view==='net'){drawNet(W,H);requestAnimationFrame(draw);return}
+  if(st.auto&&!st.drag)st.ay+=0.008;
+  const{F,G,ext}=build(),sc=Math.min(W,H)*0.78/ext;
+  const P=q=>{const r=rot(q);return[W/2+r[0]*sc,H/2-r[1]*sc,r[2]]};
+  const fs=F.map(o=>{const q=o.p.map(P);let z=0,cxm=0,cym=0,czm=0;q.forEach(v=>z+=v[2]);z/=q.length;
+    let nz;if(o.sp){const r=rot(o.p.reduce((s,v)=>[s[0]+v[0],s[1]+v[1],s[2]+v[2]],[0,0,0]));nz=Math.abs(r[2])/(Math.hypot(...r)||1)}
+    else{const r=o.p.slice(0,3).map(rot),u=[r[1][0]-r[0][0],r[1][1]-r[0][1],r[1][2]-r[0][2]],v=[r[2][0]-r[0][0],r[2][1]-r[0][1],r[2][2]-r[0][2]];
+      const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];nz=Math.abs(n[2])/(Math.hypot(...n)||1)}
+    return{q,z,nz,c:o.c,sp:o.sp}}).sort((a,b)=>a.z-b.z);
+  const many=F.length>40;
+  fs.forEach(o=>{const k=0.65+0.35*o.nz,c=COL[o.c].map(v=>v*k|0);
+    cx.beginPath();o.q.forEach((v,i)=>i?cx.lineTo(v[0],v[1]):cx.moveTo(v[0],v[1]));cx.closePath();
+    cx.fillStyle=`rgba(${c},0.72)`;cx.fill();
+    cx.lineWidth=many?0.6:1.4;cx.strokeStyle=many?`rgba(${c},0.8)`:'rgba(20,30,50,.45)';cx.stroke()});
+  if(st.ghost){cx.setLineDash([5,4]);cx.strokeStyle=getComputedStyle(document.body).color;cx.globalAlpha=.6;cx.lineWidth=1.2;
+    G.forEach(g=>{cx.beginPath();g.forEach((p,i)=>{const v=P(p);i?cx.lineTo(v[0],v[1]):cx.moveTo(v[0],v[1])});if(g.length>2)cx.closePath();cx.stroke()});
+    cx.setLineDash([]);cx.globalAlpha=1}
+  requestAnimationFrame(draw);
+}
+function netData(){
+  const circ=st.n===0,N=st.n,a=st.a,h=st.h,S=[],pi=Math.PI;
+  const R=circ?a:a/(2*Math.sin(pi/N)),ap=circ?a:a/(2*Math.tan(pi/N));
+  const arc=(x,y,r,t0,t1,m=48)=>Array.from({length:m+1},(_,i)=>[x+r*Math.cos(t0+(t1-t0)*i/m),y+r*Math.sin(t0+(t1-t0)*i/m)]);
+  const pg=(x1,y1,x2,y2,nx,ny)=>{const x=(x1+x2)/2+nx*ap,y=(y1+y2)/2+ny*ap,t0=Math.atan2(y1-y,x1-x);return Array.from({length:N},(_,k)=>[x+R*Math.cos(t0+2*pi*k/N),y+R*Math.sin(t0+2*pi*k/N)])};
+  if(st.mode==='sph'){const K=8,w=2*pi*a/K;for(let i=0;i<K;i++){const u=[],d=[];for(let j=0;j<=24;j++){const ph=-pi/2+pi*j/24,hw=w/2*Math.cos(ph);u.push([i*w+hw,ph*a]);d.unshift([i*w-hw,ph*a])}S.push({p:u.concat(d),c:'s'})}return S}
+  if(st.mode==='prism'){
+    if(circ){const W=2*pi*a;S.push({p:[[0,0],[W,0],[W,h],[0,h]],c:'l'},{p:arc(W/2,-a,a,0,2*pi),c:'b'},{p:arc(W/2,h+a,a,0,2*pi),c:'b'})}
+    else{for(let k=0;k<N;k++)S.push({p:[[k*a,0],[(k+1)*a,0],[(k+1)*a,h],[k*a,h]],c:'l'});S.push({p:pg(0,0,a,0,0,-1),c:'b'},{p:pg(0,h,a,h,0,1),c:'b'})}
+    return S}
+  if(circ){const l=Math.hypot(h,a),th=2*pi*a/l;S.push({p:[[0,0]].concat(arc(0,0,l,pi/2-th/2,pi/2+th/2,60)),c:'l'},{p:arc(0,l+a,a,0,2*pi),c:'b'});return S}
+  const b=pg(0,0,a,0,0,1),ce=[a/2,ap],l=Math.hypot(h,ap);S.push({p:b,c:'b'});
+  for(let k=0;k<N;k++){const A=b[k],B=b[(k+1)%N],mx=(A[0]+B[0])/2,my=(A[1]+B[1])/2,d=Math.hypot(mx-ce[0],my-ce[1]);S.push({p:[A,B,[mx+(mx-ce[0])/d*l,my+(my-ce[1])/d*l]],c:'l'})}
+  return S}
+function drawNet(W,H){
+  const S=netData();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  S.forEach(o=>o.p.forEach(v=>{x0=Math.min(x0,v[0]);x1=Math.max(x1,v[0]);y0=Math.min(y0,v[1]);y1=Math.max(y1,v[1])}));
+  const m=18,sc=Math.min((W-2*m)/(x1-x0),(H-2*m)/(y1-y0)),ox=(W-(x1-x0)*sc)/2-x0*sc,oy=(H-(y1-y0)*sc)/2-y0*sc;
+  S.forEach(o=>{const c=COL[o.c];cx.beginPath();o.p.forEach((v,i)=>{const X=v[0]*sc+ox,Y=v[1]*sc+oy;i?cx.lineTo(X,Y):cx.moveTo(X,Y)});cx.closePath();cx.fillStyle=`rgba(${c},0.7)`;cx.fill();cx.lineWidth=1.5;cx.strokeStyle='rgba(20,30,50,.55)';cx.stroke()});
+}
+function capUpdate(){
+  $('#splitW').style.display=(st.mode==='prism'&&st.n>=4&&st.view==='3d')?'block':'none';
+  if(isSplit()){const N=st.n,R=st.a/(2*Math.sin(Math.PI/N)),V=[],pt=k=>[R*Math.cos(2*Math.PI*k/N-Math.PI/2),R*Math.sin(2*Math.PI*k/N-Math.PI/2)];let T=0;for(let i=0;i<N-2;i++){const A=pt(0),B=pt(i+1),C=pt(i+2),s=Math.abs((B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]))/2;V.push(s);T+=s}
+    $('#lg').innerHTML=V.map((s,i)=>`<span><i style="background:rgb(${COL['p'+i]})"></i>삼각기둥 ${i+1}</span>`).join('');
+    $('#bars').innerHTML+=`<div class="f"><div class="n">${N}각기둥 = 삼각기둥 ${N-2}개 (한 꼭짓점에서 대각선을 그어 밑면을 삼각형 ${N-2}개로 나눔)</div>${V.map((s,i)=>`삼각기둥 ${i+1}: ${f(s)}×${f(st.h)} = ${f(s*st.h)}`).join('<br>')}<br><b>합 = ${f(T*st.h)} cm³ = ${N}각기둥의 부피</b></div><div class="bar">${V.map((s,i)=>`<div style="width:${s/T*100}%;background:rgb(${COL['p'+i]})">${i+1}</div>`).join('')}</div>`}
+  const el=$('#netcap'),net=st.view==='net';el.style.display=net?'block':'none';$('#dragtip').style.display=net?'none':'block';
+  if(!net)return;
+  const c=st.n===0,a=st.a,h=st.h,pi=Math.PI;let t;
+  if(st.mode==='sph')t='구는 평평하게 펼 수 없어서, 귤껍질처럼 잘라 근사한 모양입니다. 겉넓이 4πr²은 반지름 r인 원 4개의 넓이와 같습니다.';
+  else if(st.mode==='prism')t=c?`옆면은 가로 2πr(밑면 둘레) = ${f(2*a)}π cm, 세로 h = ${f(h)} cm인 직사각형이고, 밑면은 합동인 원 2개입니다.`:`옆면은 가로가 밑면 둘레(${st.n}×${f(a)} = ${f(st.n*a)} cm), 세로가 높이 ${f(h)} cm인 직사각형이고, 밑면은 합동인 ${st.n}각형 2개입니다.`;
+  else{const ap=c?a:a/(2*Math.tan(pi/st.n)),l=Math.hypot(h,ap);t=c?`옆면은 반지름 l = ${f(l)} cm인 부채꼴이고, 호의 길이는 밑면 둘레 2πr과 같습니다. 중심각 = 360° × r/l ≈ ${f(360*a/l)}°. 밑면은 원 1개입니다.`:`옆면은 밑변 ${f(a)} cm, 높이 l = ${f(l)} cm인 이등변삼각형 ${st.n}개이고, 밑면은 ${st.n}각형 1개입니다.`}
+  el.textContent=t;
+}
+function isSplit(){return st.mode==='prism'&&st.n>=4&&st.split&&st.view==='3d'}
+let lx,ly;
+cv.addEventListener('pointerdown',e=>{st.drag=true;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+cv.addEventListener('pointermove',e=>{if(!st.drag)return;st.ay+=(e.clientX-lx)*0.01;st.ax=Math.max(-1.5,Math.min(1.5,st.ax+(e.clientY-ly)*0.01));lx=e.clientX;ly=e.clientY});
+cv.addEventListener('pointerup',()=>{st.drag=false;cv.style.cursor='grab'});
+document.addEventListener('click',e=>{const t=e.target.closest('button.t');if(!t)return;
+  if(t.dataset.m){st.mode=t.dataset.m;if(st.mode==='sph'&&st.a>8)st.a=8}
+  if(t.dataset.n!==undefined)st.n=+t.dataset.n;if(t.dataset.v)st.view=t.dataset.v;mk()});
+$('#a').oninput=e=>{st.a=+e.target.value;calc()};
+$('#h').oninput=e=>{st.h=+e.target.value;calc()};
+$('#ghost').onchange=e=>st.ghost=e.target.checked;
+$('#split').onchange=e=>{st.split=e.target.checked;mk()};$('#ex').oninput=e=>st.ex=+e.target.value;
+mk();draw();
+</script>
+</body>
+</html>
